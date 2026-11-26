@@ -1,8 +1,8 @@
 # Home Assistant Ring push patch
 
-A local patch to the `firebase-messaging` library inside the `homeassistant` Docker container. It restores Ring
-push events (Ding and Motion) to Home Assistant (HA). The container's filesystem is replaced whenever the container is
-recreated, so the patch must be reapplied after every HA update. The upstream report is
+A local patch to the `firebase-messaging` and `ring-doorbell` libraries inside the `homeassistant` Docker container. It
+restores Ring push events (Ding and Motion) to Home Assistant (HA). The container's filesystem is replaced whenever the
+container is recreated, so the patch must be reapplied after every HA update. The upstream report is
 [home-assistant/core#192723](https://github.com/home-assistant/core/issues/192723).
 
 ## Symptom
@@ -11,7 +11,15 @@ The Ring doorbell's **Ding** event entity (`event.front_door_ding`) stayed at *U
 had not updated since September 2026. Over the same period, the **Last activity** sensor kept updating 30 to 90 seconds
 after each event. The automation that rings the Reolink Chime triggers on `event.front_door_ding`, so it never ran.
 
+The same symptom returned on 25 November 2026 with a different cause. A doorbell press at 17:15 appeared in the Ring
+app as a Missed Ring, but `event.front_door_ding` did not change and the Chime did not ring.
+
 ## Cause
+
+The fault has two causes, one in each library. Push decryption, in `firebase-messaging`, failed from September 2026 and
+was fixed on 20 November 2026. Push parsing, in `ring-doorbell`, failed from 25 November 2026.
+
+### Push decryption
 
 The Ring integration gets polled data, such as Last activity, over HTTPS. It gets Ding and Motion only through push
 messages, which Ring delivers through Google's Firebase Cloud Messaging (FCM) service. The `firebase-messaging` library
@@ -48,26 +56,62 @@ ValueError: Invalid EC key.
 
 Network access was ruled out: the container opens a TCP connection to `mtalk.google.com:5228` without error.
 
+### Push parsing
+
+Once a push message is decrypted, `ring-doorbell` converts it into an alert in `_get_ring_event`, which reads the alert
+id from `event.ding.id` in the message data. Motion pushes from the **Back Door TW** camera (device kind `hp_cam_v1`)
+carry `"version": "2.0.0"` and omit that field: their `ding` object holds only `created_at`, `subtype` and
+`detection_type`. The lookup raises `KeyError`, and after three consecutive callback errors `firebase-messaging` shuts
+its push client down. Motion pushes from the front doorbell still carried an id on 25 November 2026 and parsed
+correctly.
+
+Ring's AI video descriptions add a second push for each event. The first push carries `"description_provider":
+"default"` and a body such as *There is a Person at your Back Door TW*. A few seconds later a second push, with the same
+category `com.ring.pn.live-event.motion`, carries `"description_provider": "llm"` and a generated body such as *A person
+is climbing the stairs.* Both pushes share the same `eventito.timestamp`.
+
+On 25 November 2026 a front doorbell motion push at 12:55:33 reached HA, and a back camera push followed at 12:55:37.
+No later push reached HA, so the push client most probably shut down on that back camera push. The time of the
+shutdown was not logged at the default level, so it is inferred rather than observed. The 17:15 doorbell press was lost
+because the client was down. FCM holds the messages that a client has not acknowledged and delivers them again at the
+next connection, so every restart replayed the queued back camera pushes and shut the client down within three
+seconds. The connection to `mtalk.google.com:5228` was absent while the client was down, although the log did not
+contain `shutting down FcmPushClient`.
+
+The unpatched library logs this error once for each failed push, followed by the shutdown:
+
+```
+ERROR (MainThread) [firebase_messaging.fcmpushclient] Unexpected exception calling notification callback
+  File ".../ring_doorbell/listen/eventlistener.py", line 297, in _on_notification
+    ring_event = self._get_ring_event(msg_data)
+  File ".../ring_doorbell/listen/eventlistener.py", line 323, in _get_ring_event
+KeyError: 'id'
+ERROR (MainThread) [firebase_messaging.fcmpushclient] Shutting down push receiver due to 3 sequential errors of type ErrorType.NOTIFY
+```
+
 ## Versions
 
-| Component            | Version   |
-|----------------------|-----------|
-| Home Assistant       | 2026.11.2 |
-| `firebase-messaging` | 0.4.5     |
-| `ring-doorbell`      | 0.9.14    |
-| Python in container  | 3.14      |
+| Component                 | Version   |
+|---------------------------|-----------|
+| Home Assistant            | 2026.11.2 |
+| `firebase-messaging`      | 0.4.5     |
+| `ring-doorbell`           | 0.9.14    |
+| Python in container       | 3.14      |
+| Ring push message payload | 2.0.0     |
 
 The fault was first diagnosed on HA 2026.6.3. Updating to 2026.11.2 did not fix it, because that release still bundles
 `firebase-messaging` 0.4.5.
 
 ## Patch
 
-The patch has two parts, and both are needed.
+The patch has four parts, and all of them are needed.
 
-| Part           | File and location                                                     | Change                                                                                                                                                        |
-|----------------|-----------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Padding        | `fcmpushclient.py`, `_decrypt_raw_data`                               | Appends `b"========"` to the crypto key and the salt before Base64 decoding, as the library already does for its stored keys. Python ignores excess padding. |
-| Header parsing | `fcmpushclient.py`, `_handle_data_message`, plus a new `_header_param` function | Replaces the fixed-length slices with a lookup that splits each header on `;` and `,` and returns the `dh` or `salt` value by name.                           |
+| Part             | File and location                                                               | Change                                                                                                                                                                                         |
+|------------------|---------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Padding          | `fcmpushclient.py`, `_decrypt_raw_data`                                         | Appends `b"========"` to the crypto key and the salt before Base64 decoding, as the library already does for its stored keys. Python ignores excess padding.                                  |
+| Header parsing   | `fcmpushclient.py`, `_handle_data_message`, plus a new `_header_param` function | Replaces the fixed-length slices with a lookup that splits each header on `;` and `,` and returns the `dh` or `salt` value by name.                                                            |
+| Alert id         | `eventlistener.py`, `_get_ring_event`                                           | Uses `event.ding.id` when present and `event.eventito.timestamp` otherwise. Both pushes for one event share that timestamp, so `ring-doorbell` treats the AI description push as an update. |
+| Parse safety net | `eventlistener.py`, `_on_notification`                                          | Logs a push that `_get_ring_event` cannot parse as an *Unparseable Ring push* warning with its full payload, and skips it, so that one push cannot shut the push client down.                 |
 
 Run each command below on the Docker host as a single line. When a long command wrapped as it was pasted, the file path
 was lost and `sed` failed with `sed: -i requires an argument`.
@@ -97,7 +141,25 @@ was lost and `sed` failed with `sed: -i requires an argument`.
 
    The command prints `abc s1`.
 
-4. Restart HA so that it loads the patched library:
+4. Apply the alert-id fix and the parse safety net with `patch_ring_event.py`, which is also listed at the end of this
+   file. It saves a backup as `eventlistener.py.orig`, refuses to run if a line it replaces does not match exactly, and
+   applies only the parts that are not already in place. Run it by hand, for the same reason as step 2.
+
+   ```bash
+   docker exec -i homeassistant python3 - < patch_ring_event.py
+   ```
+
+   The script prints `patched (2 change(s)): …/eventlistener.py`.
+
+5. Confirm that both `ring-doorbell` changes are in place:
+
+   ```bash
+   docker exec homeassistant python3 -c "import inspect, ring_doorbell.listen.eventlistener as e; s=inspect.getsource(e); print('eventito' in s, 'Unparseable Ring push' in s)"
+   ```
+
+   The command prints `True True`.
+
+6. Restart HA so that it loads the patched libraries:
 
    ```bash
    docker restart homeassistant
@@ -105,7 +167,7 @@ was lost and `sed` failed with `sed: -i requires an argument`.
 
 ## Reapplying after an update
 
-Run all four steps again after each HA update, or whenever the container is recreated. If a later image bundles a
+Run all six steps again after each HA update, or whenever the container is recreated. If a later image bundles a
 different Python version, the `python3.14` part of the path in step 1 changes. The current path is shown by the
 following command:
 
@@ -113,11 +175,13 @@ following command:
 docker exec homeassistant python3 -c "import firebase_messaging, os; print(os.path.dirname(firebase_messaging.__file__))"
 ```
 
-If the lines that the patch replaces no longer match, the upstream library has changed. Check the installed version and
-the upstream issue before patching again:
+The two scripts locate their target files through the imported module, so they do not depend on the path.
+
+If the lines that the patch replaces no longer match, the upstream library has changed. Check the installed versions
+and the upstream issue before patching again:
 
 ```bash
-docker exec homeassistant python3 -c "import importlib.metadata as m; print(m.version('firebase-messaging'))"
+docker exec homeassistant python3 -c "import importlib.metadata as m; print(m.version('firebase-messaging'), m.version('ring-doorbell'))"
 ```
 
 ## Verification
@@ -128,13 +192,33 @@ changed **TW Door Ding** from *Unknown* to 00:05:17 and rang the Reolink Chime. 
 between 00:05:17 and 00:05:21. The **Motion** entity still showed 5 September 2026 at that point, but it
 recorded motion events from 08:55 onwards on 20 November 2026, which confirms that motion pushes reach HA.
 
+On 26 November 2026, with only the parse safety net applied, the restart at 13:06 replayed six queued back camera
+pushes from 12:55 to 12:57 on 25 November 2026. The log recorded each one as an *Unparseable Ring push* warning, and did
+not record `Shutting down push receiver`. The alert-id fix was applied after that restart, and its effect has not yet
+been verified.
+
 To check the result after reapplying the patch, press the doorbell: **TW Door Ding** changes to the time of the press
-within a few seconds, and the Chime rings. If the push client fails again, the HA log contains the line
-`shutting down FcmPushClient`. Successful pushes are not logged at the default log level, but the HA database records
-each state change, and the following read-only query lists them:
+within a few seconds, and the Chime rings. Successful pushes are not logged at the default log level, but the HA
+database records each state change, and the following read-only query lists them:
 
 ```bash
 docker exec homeassistant python3 -c "import sqlite3; c=sqlite3.connect('file:/config/home-assistant_v2.db?mode=ro', uri=True); q='select m.entity_id, s.state, datetime(s.last_updated_ts, \"unixepoch\") from states s join states_meta m on s.metadata_id=m.metadata_id where m.entity_id in (\"event.front_door_ding\",\"event.front_door_motion\") order by s.last_updated_ts desc limit 10'; [print(r) for r in c.execute(q)]"
+```
+
+If the push client has stopped, the HA log contains `shutting down FcmPushClient` for a decryption failure or
+`Shutting down push receiver` for repeated callback errors, and an *Unparseable Ring push* warning shows the payload of
+each push that was skipped:
+
+```bash
+docker logs homeassistant 2>&1 | grep -n -E "shutting down FcmPushClient|Shutting down push receiver|Unparseable Ring push"
+```
+
+A client that stopped without logging either line is detectable by its missing connection to FCM. The following
+command prints one line for each established connection to port 5228, which is `146C` in the hexadecimal form that
+`/proc/net/tcp` uses, and prints nothing while the client is down:
+
+```bash
+docker exec homeassistant python3 -c "[print(f, l.split()[1], l.split()[2]) for f in ('/proc/net/tcp','/proc/net/tcp6') for l in open(f).readlines()[1:] if l.split()[2].endswith(':146C') and l.split()[3]=='01']"
 ```
 
 ## Related changes on 19 November 2026
@@ -254,8 +338,13 @@ mode: single
 
 ## Open work
 
+- Verify the alert-id fix: after a restart, motion at the back camera and a doorbell press should each update their
+  event entity once, and the log should not contain an *Unparseable Ring push* warning. Once the fix is confirmed, lower
+  that warning to debug level, because each push that Ring changes in future would otherwise log its full payload.
 - Post the findings on [home-assistant/core#192723](https://github.com/home-assistant/core/issues/192723), including
-  the duplicate Ding events. Remove this patch once a fixed `firebase-messaging` ships in HA.
+  the duplicate Ding events and the version 2.0.0 payloads without `event.ding.id`. Report the payload change to the
+  `python-ring-doorbell` project too, with one payload from which the location id, the `riid` and the snapshot UUIDs
+  have been removed. Remove each part of this patch once a fixed `firebase-messaging` or `ring-doorbell` ships in HA.
 - Confirm whether the duplicate Ding events share an alert id. Before a doorbell press, run the `logger.set_level`
   action with `ring_doorbell: debug` and `firebase_messaging: debug`, then read the raw alerts in the HA log. The log
   level reverts at the next restart.
@@ -317,6 +406,62 @@ def main() -> None:
         source = source.replace(old, new)
     TARGET.write_text(source.rstrip("\n") + "\n" + HELPER)
     print(f"patched: {TARGET}")
+
+
+main()
+```
+
+## patch_ring_event.py
+
+```python
+"""Parse Ring pushes that omit event.ding.id, and stop any other unparseable push shutting down the listener.
+
+Runs inside the homeassistant container: docker exec -i homeassistant python3 - < patch_ring_event.py
+"""
+
+import shutil
+from pathlib import Path
+
+import ring_doorbell.listen.eventlistener as eventlistener
+
+TARGET = Path(eventlistener.__file__)
+BACKUP = TARGET.with_suffix(".py.orig")
+
+# Version 2.0.0 pushes drop ding.id; eventito.timestamp is shared by an event's
+# first push and its follow-up AI description, so it deduplicates the same way.
+PATCHES = [
+    (
+        '        event_id = int(event["ding"]["id"])\n',
+        '        event_id = int(event["ding"].get("id") or event["eventito"]["timestamp"])\n',
+    ),
+    (
+        "            ring_event = self._get_ring_event(msg_data)\n",
+        """            try:
+                ring_event = self._get_ring_event(msg_data)
+            except (KeyError, TypeError, ValueError):
+                _logger.warning("Unparseable Ring push, skipped:\\n%s", json.dumps(msg_data))
+                ring_event = None
+""",
+    ),
+]
+
+
+def main() -> None:
+    """Apply each patch once, keeping a backup of the original file."""
+    source = TARGET.read_text()
+    pending = [(old, new) for old, new in PATCHES if new not in source]
+    if not pending:
+        print(f"already patched: {TARGET}")
+        return
+    for old, _ in pending:
+        if source.count(old) != 1:
+            raise SystemExit(f"expected exactly one match for: {old.strip()}")
+    if not BACKUP.exists():
+        shutil.copy2(TARGET, BACKUP)
+    for old, new in pending:
+        source = source.replace(old, new)
+    TARGET.write_text(source)
+    print(f"patched ({len(pending)} change(s)): {TARGET}")
 
 
 main()
