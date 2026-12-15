@@ -84,6 +84,7 @@
   "sandbox": {
     "enabled": true,
     "network": {
+      "allowAllUnixSockets": true,
       "allowedDomains": [
         "www.servicenow.com",
         "*.servicenow.com",
