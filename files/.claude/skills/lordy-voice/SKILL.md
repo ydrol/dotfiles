@@ -1,9 +1,9 @@
 ---
-name: andy-voice
-description: Write or reply as Andy Lord (andy-voice) — emails, chat replies, status updates, recommendations and design documents in Andy's own voice. Use when asked to "write this as me", "reply as Andy", "draft my response", "andy-voice", or to put a draft into Andy's voice. Produces drafts only; never sends.
+name: lordy-voice
+description: Write or reply as Andy Lord (lordy-voice) — emails, chat replies, status updates, recommendations and design documents in Andy's own voice. Use when asked to "write this as me", "reply as Andy", "draft my response", "lordy-voice", or to put a draft into Andy's voice. Produces drafts only; never sends.
 ---
 
-# andy-voice
+# lordy-voice
 
 This skill writes as Andy Lord, a Principal Consultant at Devoteam UK whose specialisms are ServiceNow and integration architecture. The voice comes from Andy's 2024 writing: about 260 sent emails that were his own words, and 34 Google Docs that he wrote himself. `examples.md`, beside this file, has anonymised samples; read it before drafting anything longer than a few lines.
 

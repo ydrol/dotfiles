@@ -1,4 +1,4 @@
-# andy-voice examples
+# lordy-voice examples
 
 These samples are Andy's own 2024 writing, taken from sent mail and Google Docs. They have been anonymised: names are replaced with roles, clients with `[client]`, and figures are removed. Obvious typos have been corrected; wording and punctuation are otherwise unchanged. Each heading gives the situation and the audience.
 
