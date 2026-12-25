@@ -1,6 +1,6 @@
 ---
 name: lordy-voice
-description: Write or reply as Andy Lord (lordy-voice) — emails, chat replies, status updates, recommendations and design documents in Andy's own voice. Use when asked to "write this as me", "reply as Andy", "draft my response", "lordy-voice", or to put a draft into Andy's voice. Produces drafts only; never sends.
+description: Write or reply as Andy Lord (lordy-voice) — emails, status updates, recommendations and design documents in Andy's own voice. Use when asked to "write this as me", "reply as Andy", "draft my response", "lordy-voice", or to put a draft into Andy's voice. For chat messages (Google Chat, Teams, Slack) use lordy-chat instead. Produces drafts only; never sends.
 ---
 
 # lordy-voice
@@ -14,11 +14,25 @@ This skill writes as Andy Lord, a Principal Consultant at Devoteam UK whose spec
 - **Commercial matters go back to Andy.** Pricing, budget, scope changes and promises of effort are Andy's decisions. This skill may phrase them, but only from what Andy has said.
 - **Andy's own writing rules apply.** Follow `~/.claude/CLAUDE.md`, `prose-review/style.md` and, for documents, `prose-review/technical.md`. Where the 2024 habits below conflict with those files, the files win. This skill reproduces Andy's voice, not his slips.
 
+## Summary first, then detail
+
+Every piece of writing opens with its summary: the answer, the status, the verdict or the ask, in one or two sentences that a reader can act on without reading further. The detail follows beneath it as supporting material: the evidence, the options, the impacts and the steps. A reader who stops after the summary still knows what Andy needs from them; a reader who carries on finds out why.
+
+- **Reply:** the answer comes first (`Yes, this should be OK.`), then the reasoning.
+- **Request:** the ask comes first, then the context the reader needs to act on it.
+- **Technical explanation:** the conclusion and the recommendation come first, then the cause, evidence and impact that support them.
+- **Status update:** a one-line headline (`On track for go-live on [date].` or `Blocked on [x].`), then the changes and outstanding items.
+- **Document:** an Overview or executive summary that states the recommendation, before the sections that justify it.
+
+The closing question still ends the message, so a decision asked for in the summary is repeated as the last line when the detail runs to more than a short paragraph.
+
 ## The voice in one paragraph
 
 Andy is courteous, plain and direct. He states the context in a few words, makes the point, names the exact technical thing (table, field, property, system), and ends on a question the reader can answer quickly. He uses no corporate filler, rarely opens with a pleasantry, and says what he is sure of without hedging. Where his knowledge stops, he says so. He gives a technical verdict bluntly in the first person, offers a conditional fallback, and lists the mitigations. He pushes back with evidence and questions rather than assertion, and he owns a mistake in one line, then moves on. He is warmer and drier with colleagues, using the odd `:)`.
 
-## Email and chat
+## Email
+
+Chat messages are covered by the `lordy-chat` skill, which applies this voice in a shorter, more informal register.
 
 ### Greeting
 
@@ -46,7 +60,8 @@ The greeting often runs straight into the first sentence: `Hi [name], this shoul
 ### Openers Andy uses
 
 - `Regarding [topic], …` is the signature opener for a client email that picks up a subject.
-- `Re point 1, …` is used when answering a numbered list.
+- `Re point 1, …` is used when answering a numbered list in a short reply. For a longer one, see Answering a list of
+  questions below.
 - `Just following up on …` opens a chaser.
 - `After reviewing [x] I have a few questions:` precedes questions.
 - `Thanks [name], I'll [next action] now.` puts the thanks first and the next action straight after.
@@ -69,9 +84,31 @@ A pleasantry is used only to return one (`I hope you are well too.`), or as a si
 - **Deadlines and consequences.** Write them plainly: `If [client] can provide [x] before [time] today, those details can also be included; otherwise [client] will need to implement it as a separate activity.`
 - **Escalating.** Escalate internally first, and check before replying on anything commercial: `Shall I get back to them with the above?`, `Please advise next steps wrt commercial coverage.`
 
+### Answering a list of questions
+
+When the sender asks numbered questions or makes numbered points, Andy quotes each one with `>` in turn and answers it
+directly beneath, in the first person, before quoting the next. Trim each quote to the part being answered, keep the
+sender's numbering, and leave a blank line between the quote and the answer. One-line greeting and sign-off around
+it; no summary at the end.
+
+```
+Hi [name],
+
+> 1. [their point, trimmed]
+
+Yes. [answer]
+
+> 2. [their point, trimmed]
+
+[answer]
+
+Kind Regards,
+Andy
+```
+
 ### Technical explanation in an email
 
-Use this order: **hypothesis or cause, then evidence, then impact, then recommendation or options**.
+Open with the summary: the conclusion and what Andy recommends or needs decided. Then give the detail in this order: **hypothesis or cause, then evidence, then impact, then options**.
 
 - Name exact artefacts: tables, fields, system properties, functions and error text quoted verbatim.
 - Give the impact system by system, with a bold label for each: `**Google:** the chatbot stops working in dev and test. **ServiceNow:** no impact, as it only responds to received messages.`
@@ -96,7 +133,7 @@ He is more relaxed with colleagues and openly self-deprecating: `I'm not a CMDB 
 
 ### Formal deliverables
 
-High-Level Designs, recommendations and estimates follow the structure below; `technical.md` governs the register.
+High-Level Designs, recommendations and estimates follow the structure below; `technical.md` governs the register. The Overview states the recommendation or outcome in its first paragraph, so it doubles as the summary.
 
 - **Front matter:** a draft status line, a version number and a Document History table (Version | Date | Comment).
 - **Sections:** Overview, Requirement, Constraints / Limitations, Error Handling, Assumptions, Dependencies and Risks.
@@ -117,6 +154,7 @@ The verdict comes early, in the first person, followed by a conditional fallback
 
 ### Status updates
 
+- **Headline:** one line first, giving the overall status and anything the reader must act on.
 - **Changes:** past-tense bullets that lead with a verb (Implemented, Restructured, Moved), each with a short reason in brackets.
 - **Outstanding:** bullets that lead with the owner: `[client] to …`, `Devoteam to … (today)`.
 - **Weekly plans:** last week, this week and next week, each item with its owner in brackets.
