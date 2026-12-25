@@ -26,7 +26,15 @@ assert_summary() {
     fi
 }
 
-file_count=$(find "$script_dir/files" \( -type f -o -type l \) | wc -l)
+skills_src="$script_dir/files/.claude/skills"
+skills_home="$fake_home/.claude/skills"
+mapfile -t skill_dirs < <(find "$skills_src" -mindepth 2 -maxdepth 2 -name SKILL.md -printf '%h\n' | sort)
+all_files=$(find "$script_dir/files" \( -type f -o -type l \) | wc -l)
+skill_files=0
+for d in "${skill_dirs[@]}"; do
+    skill_files=$((skill_files + $(find "$d" \( -type f -o -type l \) | wc -l)))
+done
+file_count=$((all_files - skill_files + ${#skill_dirs[@]}))
 
 echo "=== fresh install ==="
 out="$(run_install)"
@@ -72,6 +80,48 @@ if [[ -n "$backup" ]] && [[ "$(readlink "$fake_home/.gitconfig")" == "$script_di
     pass "symlink pointing elsewhere backed up and replaced with correct symlink"
 else
     fail "symlink pointing elsewhere was not backed up correctly"
+fi
+
+echo "=== each skill is linked as a whole directory ==="
+bad=0
+for d in "${skill_dirs[@]}"; do
+    t="$skills_home/$(basename "$d")"
+    [[ -L "$t" && "$(readlink "$t")" == "$d" ]] || bad=$((bad + 1))
+done
+if [[ "$bad" -eq 0 && ${#skill_dirs[@]} -gt 0 ]]; then
+    pass "all ${#skill_dirs[@]} skills linked as directories"
+else
+    fail "$bad skill(s) not linked as a directory"
+fi
+
+skill="${skill_dirs[0]}"
+skill_name="$(basename "$skill")"
+
+echo "=== a per-file skill layout from an older install is replaced, not backed up ==="
+rm "$skills_home/$skill_name"
+mkdir "$skills_home/$skill_name"
+for f in "$skill"/*; do
+    ln -s "$f" "$skills_home/$skill_name/$(basename "$f")"
+done
+out="$(run_install)"
+if [[ -L "$skills_home/$skill_name" ]] && ! grep -q "^backed up" <<<"$out"; then
+    pass "per-file links removed and replaced with a directory link"
+else
+    fail "per-file skill layout was not migrated cleanly"
+fi
+
+echo "=== a real skill directory is backed up outside ~/.claude/skills ==="
+rm "$skills_home/$skill_name"
+mkdir "$skills_home/$skill_name"
+echo "local skill content" > "$skills_home/$skill_name/SKILL.md"
+out="$(run_install)"
+backup="$(find "$fake_home/.claude/skills-backup" -maxdepth 1 -name "$skill_name.*.old*" 2>/dev/null)"
+if [[ -n "$backup" ]] && grep -q "local skill content" "$backup/SKILL.md" \
+    && [[ -L "$skills_home/$skill_name" ]] \
+    && [[ -z "$(find "$skills_home" -maxdepth 1 -name '*.old*')" ]]; then
+    pass "real skill directory moved to skills-backup and replaced with a link"
+else
+    fail "real skill directory was not backed up correctly"
 fi
 
 echo "=== steady state after all the above ==="
