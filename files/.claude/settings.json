@@ -32,7 +32,27 @@
       "Bash(snowdrift:*)",
       "Bash(nnsdk:*)",
       "Bash(nnsdk test:*)",
-      "Bash(nnsdk push:*)"
+      "Bash(nnsdk push:*)",
+      "Bash(helix-peek *)",
+      "Bash(.venv/bin/helix-peek *)"
+    ],
+    "deny": [
+      "Bash(helix-peek auth set*)",
+      "Bash(helix-peek auth import*)",
+      "Bash(helix-peek auth delete*)",
+      "Bash(.venv/bin/helix-peek auth set*)",
+      "Bash(.venv/bin/helix-peek auth import*)",
+      "Bash(.venv/bin/helix-peek auth delete*)",
+      "Bash(helix-peek --allow-prod*)",
+      "Bash(helix-peek * --allow-prod*)",
+      "Bash(.venv/bin/helix-peek --allow-prod*)",
+      "Bash(.venv/bin/helix-peek * --allow-prod*)",
+      "Bash(helix-peek * --include-secrets*)",
+      "Bash(.venv/bin/helix-peek * --include-secrets*)",
+      "Read(**/*.secrets.*)",
+      "Bash(helix-write*)",
+      "Bash(.venv/bin/helix-write*)",
+      "Bash(*helix_write*)"
     ]
   },
   "hooks": {
@@ -84,7 +104,6 @@
   "sandbox": {
     "enabled": true,
     "network": {
-      "allowAllUnixSockets": true,
       "allowedDomains": [
         "www.servicenow.com",
         "*.servicenow.com",
@@ -106,8 +125,16 @@
     },
     "excludedCommands": [
       "now-sdk",
+      "now-sdk *",
       "snowdrift",
-      "nnsdk"
+      "snowdrift *",
+      "nnsdk",
+      "nnsdk *",
+      "helix-peek *",
+      "uiv-harness",
+      "uiv-harness *",
+      "make spoon-repo-delta",
+      "make compare *"
     ]
   },
   "skipWorkflowUsageWarning": true,

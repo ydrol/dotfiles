@@ -23,6 +23,15 @@ Specifically:
 Disagree freely and say plainly when something will not work. Do it without
 narrating my thinking back at me.
 
+## Referring back
+
+**Make every back-reference self-contained.** When a reply points at something said earlier (a
+numbered step, an option, a plan, a recommendation), restate it in a short phrase beside the
+reference: "steps 1 and 2 (shared login for every tool; `serve` and `show` subcommands)", not
+"steps 1 and 2". Apply it especially to next actions and to the closing question that offers to
+start work, because those are what the reader acts on, and to any reply after the conversation was
+summarised. A one-line restatement is enough; do not repeat the whole plan.
+
 ## Shell command style
 
 The Bash tool runs under bash (`defaultShell: "bash"`); the interactive login
@@ -171,6 +180,18 @@ Name saved connections after the instance (`snowdrift --alias`, `snc` profiles, 
 (`~/.claude/hooks/sn-write-guard.py`) enforces the rule on Bash and MCP calls and fails closed
 when it cannot identify the target. A denial from it is a stop, not an obstacle: do not rephrase,
 split, wrap in `bash -c`, or move the call into a script file to get past it.
+
+## Tools that run outside the sandbox
+
+`now-sdk`, `nnsdk`, `snowdrift`, `helix-peek` and `uiv-harness` need the keyring, so my settings
+run them outside the sandbox. They run there only when the whole Bash call is that one command,
+invoked by its bare name: no `cd &&`, pipe, `;` chain, redirect (`2>&1` is fine) or `$(…)`, or the
+call stays sandboxed and fails on the keyring. Use the tool's own output and filter options
+instead. Only installed copies are excluded, never a path inside a repo (`.venv/bin/…`,
+`node_modules/.bin/…`, `npx --no-install …`), because a session can rewrite those from inside the
+sandbox. When a project needs its own pinned SDK, give me the command to run with `!`; never run
+plain `npx now-sdk`, which may download a package of that name. Outside the sandbox `$TMPDIR` is
+the real `/tmp`, so give output a literal path.
 
 ## Google Docs
 
