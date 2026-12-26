@@ -52,7 +52,11 @@
       "Read(**/*.secrets.*)",
       "Bash(helix-write*)",
       "Bash(.venv/bin/helix-write*)",
-      "Bash(*helix_write*)"
+      "Bash(*helix_write*)",
+      "Edit(~/.config/helix-peek/**)",
+      "Write(~/.config/helix-peek/**)",
+      "Edit(~/.local/state/helix-peek/**)",
+      "Write(~/.local/state/helix-peek/**)"
     ]
   },
   "hooks": {
